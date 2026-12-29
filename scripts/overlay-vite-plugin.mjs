@@ -578,23 +578,91 @@ export function createLocalOverlayMiddleware() {
                 });
               }
 
-              // Fetch season/total stats best-effort
+              // Fetch current season W/L from /user/season + /user/matches (res: 1=Win, 0=Loss)
+              // Fallback to deprecated overall /user/stats (wc/tc) only if season/matches unavailable.
               let wins;
               let losses;
+              let statsSource = null;
+              let seasonId = null;
               try {
-                const statsRes = await fetch(`${apiRoot}/user/stats`, {
+                const seasonRes = await fetch(`${apiRoot}/user/season?lang=en`, {
                   headers,
                   signal: AbortSignal.timeout(10000),
                 });
-                const statsJson = await readUpstreamJson(statsRes);
-                if (statsRes.ok && statsJson?.data && typeof statsJson.data.tc === 'number') {
-                  const wc = Math.max(0, Number(statsJson.data.wc) || 0);
-                  const tc = Math.max(wc, Number(statsJson.data.tc) || 0);
-                  wins = wc;
-                  losses = tc - wc;
+                const seasonJson = await readUpstreamJson(seasonRes);
+                const rawSids = String(seasonJson?.data?.sids || '').trim();
+                const parsedSids = rawSids
+                  .split(/[\s,]+/)
+                  .map((s) => Number(s))
+                  .filter((n) => Number.isFinite(n) && n > 0);
+                if (parsedSids.length > 0) {
+                  seasonId = Math.max(...parsedSids);
+                  let sWins = 0;
+                  let sLosses = 0;
+                  let cursor = null;
+                  let hasAnyMatch = false;
+                  const seenBids = new Set();
+                  for (let page = 0; page < 20; page += 1) {
+                    const q = new URLSearchParams({
+                      sid: String(seasonId),
+                      limit: '50',
+                      lang: 'en',
+                    });
+                    if (cursor) q.set('last_cursor', String(cursor));
+                    const matchRes = await fetch(`${apiRoot}/user/matches?${q.toString()}`, {
+                      headers,
+                      signal: AbortSignal.timeout(10000),
+                    });
+                    if (!matchRes.ok) break;
+                    const matchJson = await readUpstreamJson(matchRes);
+                    const items = Array.isArray(matchJson?.data?.result) ? matchJson.data.result : [];
+                    if (items.length === 0) break;
+                    for (const item of items) {
+                      const bid = String(item?.bid_s || item?.bid || '');
+                      if (bid && seenBids.has(bid)) continue;
+                      if (bid) seenBids.add(bid);
+                      if (item?.res === 1) {
+                        sWins += 1;
+                        hasAnyMatch = true;
+                      } else if (item?.res === 0) {
+                        sLosses += 1;
+                        hasAnyMatch = true;
+                      }
+                    }
+                    const pageInfo = matchJson?.data?.pageInfo;
+                    const nextCursor = pageInfo?.nextCursor;
+                    if (!pageInfo?.hasNext || !nextCursor || String(nextCursor) === String(cursor)) {
+                      break;
+                    }
+                    cursor = nextCursor;
+                  }
+                  if (hasAnyMatch) {
+                    wins = sWins;
+                    losses = sLosses;
+                    statsSource = 'season-matches';
+                  }
                 }
               } catch {
-                // Keep wins/losses undefined if stats endpoint times out
+                // Fallback below
+              }
+
+              if (wins === undefined || losses === undefined) {
+                try {
+                  const statsRes = await fetch(`${apiRoot}/user/stats?lang=en`, {
+                    headers,
+                    signal: AbortSignal.timeout(10000),
+                  });
+                  const statsJson = await readUpstreamJson(statsRes);
+                  if (statsRes.ok && statsJson?.data && typeof statsJson.data.tc === 'number') {
+                    const wc = Math.max(0, Number(statsJson.data.wc) || 0);
+                    const tc = Math.max(wc, Number(statsJson.data.tc) || 0);
+                    wins = wc;
+                    losses = tc - wc;
+                    statsSource = 'overall-stats';
+                  }
+                } catch {
+                  // Keep wins/losses undefined if stats endpoint times out
+                }
               }
 
               const mapped = mapMlbbRankLevel(infoJson.data.rank_level);
@@ -609,6 +677,8 @@ export function createLocalOverlayMiddleware() {
                 stars: mapped.stars,
                 wins,
                 losses,
+                seasonId,
+                statsSource,
               };
               mlbbCache.set(cacheKey, { ts: Date.now(), payload });
               return sendJson(res, 200, payload);

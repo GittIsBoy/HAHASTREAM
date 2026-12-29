@@ -632,31 +632,153 @@ pub async fn mlbb_fetch_sync(params: MlbbFetchParams) -> Result<Value, String> {
             return Ok(json!({ "ok": false, "error": msg }));
         }
 
+        // Fetch current season W/L from /user/season + /user/matches (res: 1=Win, 0=Loss).
+        // Fall back to deprecated overall /user/stats (wc/tc) only if season/matches unavailable.
         let mut wins: Option<i64> = None;
         let mut losses: Option<i64> = None;
-        if let Ok(stats_res) = client
-            .get(format!("{api_root}/user/stats"))
+        let mut stats_source: Option<&'static str> = None;
+        let mut season_id: Option<i64> = None;
+
+        if let Ok(season_res) = client
+            .get(format!("{api_root}/user/season"))
+            .query(&[("lang", "en")])
             .header("Authorization", &auth)
             .header("Accept", "application/json")
             .send()
             .await
         {
-            if stats_res.status().is_success() {
-                if let Ok(stats_json) = stats_res.json::<Value>().await {
-                    if let Some(tc) = stats_json
+            if season_res.status().is_success() {
+                if let Ok(season_json) = season_res.json::<Value>().await {
+                    let raw_sids = season_json
                         .get("data")
-                        .and_then(|d| d.get("tc"))
-                        .and_then(|v| v.as_i64())
-                    {
-                        let wc = stats_json
+                        .and_then(|d| d.get("sids"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let latest_sid = raw_sids
+                        .split(|c: char| c.is_whitespace() || c == ',')
+                        .filter_map(|s| s.parse::<i64>().ok())
+                        .filter(|n| *n > 0)
+                        .max();
+
+                    if let Some(sid) = latest_sid {
+                        season_id = Some(sid);
+                        let mut s_wins: i64 = 0;
+                        let mut s_losses: i64 = 0;
+                        let mut cursor: Option<String> = None;
+                        let mut has_any_match = false;
+                        let mut seen_bids = std::collections::HashSet::<String>::new();
+
+                        for _ in 0..20 {
+                            let sid_str = sid.to_string();
+                            let mut req = client
+                                .get(format!("{api_root}/user/matches"))
+                                .query(&[("sid", sid_str.as_str()), ("limit", "50"), ("lang", "en")])
+                                .header("Authorization", &auth)
+                                .header("Accept", "application/json");
+                            if let Some(ref c) = cursor {
+                                req = req.query(&[("last_cursor", c.as_str())]);
+                            }
+                            let Ok(match_res) = req.send().await else {
+                                break;
+                            };
+                            if !match_res.status().is_success() {
+                                break;
+                            }
+                            let Ok(match_json) = match_res.json::<Value>().await else {
+                                break;
+                            };
+                            let Some(items) = match_json
+                                .get("data")
+                                .and_then(|d| d.get("result"))
+                                .and_then(|r| r.as_array())
+                            else {
+                                break;
+                            };
+                            if items.is_empty() {
+                                break;
+                            }
+                            for item in items {
+                                let bid = item
+                                    .get("bid_s")
+                                    .and_then(|v| v.as_str())
+                                    .map(str::to_string)
+                                    .or_else(|| {
+                                        item.get("bid")
+                                            .and_then(|v| v.as_i64())
+                                            .map(|n| n.to_string())
+                                    })
+                                    .unwrap_or_default();
+                                if !bid.is_empty() && !seen_bids.insert(bid) {
+                                    continue;
+                                }
+                                match item.get("res").and_then(|v| v.as_i64()) {
+                                    Some(1) => {
+                                        s_wins += 1;
+                                        has_any_match = true;
+                                    }
+                                    Some(0) => {
+                                        s_losses += 1;
+                                        has_any_match = true;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            let page_info = match_json.get("data").and_then(|d| d.get("pageInfo"));
+                            let has_next = page_info
+                                .and_then(|p| p.get("hasNext"))
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false);
+                            let next_cursor = page_info
+                                .and_then(|p| p.get("nextCursor"))
+                                .and_then(|v| {
+                                    v.as_str()
+                                        .map(str::to_string)
+                                        .or_else(|| v.as_i64().map(|n| n.to_string()))
+                                })
+                                .filter(|s| !s.is_empty());
+                            if !has_next || next_cursor.is_none() || next_cursor == cursor {
+                                break;
+                            }
+                            cursor = next_cursor;
+                        }
+
+                        if has_any_match {
+                            wins = Some(s_wins);
+                            losses = Some(s_losses);
+                            stats_source = Some("season-matches");
+                        }
+                    }
+                }
+            }
+        }
+
+        if wins.is_none() || losses.is_none() {
+            if let Ok(stats_res) = client
+                .get(format!("{api_root}/user/stats"))
+                .query(&[("lang", "en")])
+                .header("Authorization", &auth)
+                .header("Accept", "application/json")
+                .send()
+                .await
+            {
+                if stats_res.status().is_success() {
+                    if let Ok(stats_json) = stats_res.json::<Value>().await {
+                        if let Some(tc) = stats_json
                             .get("data")
-                            .and_then(|d| d.get("wc"))
+                            .and_then(|d| d.get("tc"))
                             .and_then(|v| v.as_i64())
-                            .unwrap_or(0)
-                            .max(0);
-                        let safe_tc = tc.max(wc);
-                        wins = Some(wc);
-                        losses = Some(safe_tc - wc);
+                        {
+                            let wc = stats_json
+                                .get("data")
+                                .and_then(|d| d.get("wc"))
+                                .and_then(|v| v.as_i64())
+                                .unwrap_or(0)
+                                .max(0);
+                            let safe_tc = tc.max(wc);
+                            wins = Some(wc);
+                            losses = Some(safe_tc - wc);
+                            stats_source = Some("overall-stats");
+                        }
                     }
                 }
             }
@@ -679,6 +801,8 @@ pub async fn mlbb_fetch_sync(params: MlbbFetchParams) -> Result<Value, String> {
             "stars": stars,
             "wins": wins,
             "losses": losses,
+            "seasonId": season_id,
+            "statsSource": stats_source,
         }));
     }
 

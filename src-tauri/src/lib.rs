@@ -352,7 +352,7 @@ async fn serve_embedded_asset(
                 .status(StatusCode::OK)
                 .header(header::CONTENT_TYPE, content_type)
                 .header(header::CACHE_CONTROL, "no-store")
-                .body(Body::from(asset.bytes.into_owned()))
+                .body(Body::from(asset.bytes))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
         None => (StatusCode::NOT_FOUND, "Asset not found").into_response(),
