@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 const DEFAULT_MLBB_API_BASE: &str = "https://arena.rone.dev/api";
+const DEFAULT_VALORANT_PROXY_URL: &str = "https://hahastream-valorant-proxy.sigitwahaba.workers.dev";
 
 fn build_http_client() -> Result<Client, String> {
     Client::builder()
@@ -165,12 +166,19 @@ pub async fn sync_valorant(params: ValorantSyncParams) -> Result<Value, String> 
     } else {
         params.api_key.trim()
     };
-    let custom_base = params
+    let raw_custom_base = params
         .custom_base_url
         .as_deref()
         .unwrap_or("")
         .trim()
         .trim_end_matches('/');
+    let custom_base = if !raw_custom_base.is_empty() {
+        raw_custom_base
+    } else if api_key.is_empty() {
+        DEFAULT_VALORANT_PROXY_URL
+    } else {
+        ""
+    };
 
     if name.is_empty() || tag.is_empty() {
         return Ok(json!({ "ok": false, "error": "Riot Name dan Tag wajib diisi." }));

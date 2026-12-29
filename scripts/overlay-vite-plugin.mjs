@@ -19,6 +19,7 @@ export function createLocalOverlayMiddleware() {
   const VALORANT_CACHE_TTL_MS = 25_000;
   const MLBB_CACHE_TTL_MS = 25_000;
   const DEFAULT_MLBB_API_BASE = 'https://arena.rone.dev/api';
+  const DEFAULT_VALORANT_PROXY_URL = 'https://hahastream-valorant-proxy.sigitwahaba.workers.dev';
   let activeToken = crypto.randomBytes(12).toString('base64url');
   let serverRunning = true;
   let overlayClients = new Set();
@@ -300,7 +301,8 @@ export function createLocalOverlayMiddleware() {
             const tag = String(body?.tag || '').trim().replace(/^#/, '');
             const region = String(body?.region || 'ap').trim().toLowerCase();
             const apiKey = String(body?.apiKey || defaultValorantApiKey || '').trim();
-            const customBaseUrl = String(body?.customBaseUrl || '').trim().replace(/\/+$/, '');
+            const rawCustomBaseUrl = String(body?.customBaseUrl || '').trim().replace(/\/+$/, '');
+            const customBaseUrl = rawCustomBaseUrl || (!apiKey ? DEFAULT_VALORANT_PROXY_URL : '');
             const force = Boolean(body?.force);
 
             if (!name || !tag) {
