@@ -225,6 +225,37 @@ export function MlbbWorkspace({
                 </button>
               </div>
 
+              <div className="pt-3 border-t border-hairline grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[12px] text-ink-muted">Win awal (season)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={mlbb.profile.baseWins === 0 ? '' : String(mlbb.profile.baseWins)}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      onUpdateProfile({ baseWins: digits ? Math.max(0, parseInt(digits, 10)) : 0 });
+                    }}
+                    className="studio-input mt-1.5 font-mono tabular"
+                  />
+                </div>
+                <div>
+                  <label className="text-[12px] text-ink-muted">Lose awal (season)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={mlbb.profile.baseLosses === 0 ? '' : String(mlbb.profile.baseLosses)}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      onUpdateProfile({ baseLosses: digits ? Math.max(0, parseInt(digits, 10)) : 0 });
+                    }}
+                    className="studio-input mt-1.5 font-mono tabular"
+                  />
+                </div>
+              </div>
+
               <div className="pt-3 border-t border-hairline flex items-center justify-between text-[12px] text-ink-muted">
                 <span>
                   {progress.tier === 'warrior'
@@ -468,14 +499,6 @@ export function MlbbWorkspace({
           <div>
             <label className="text-[12px] text-ink-muted">ID / Server</label>
             <input value={mlbb.profile.playerTag} onChange={(e) => onUpdateProfile({ playerTag: e.target.value })} className="studio-input mt-1.5 font-mono" />
-          </div>
-          <div>
-            <label className="text-[12px] text-ink-muted">Baseline Wins (season)</label>
-            <input type="number" min={0} value={mlbb.profile.baseWins} onChange={(e) => onUpdateProfile({ baseWins: Math.max(0, Number(e.target.value) || 0) })} className="studio-input mt-1.5 font-mono tabular" />
-          </div>
-          <div>
-            <label className="text-[12px] text-ink-muted">Baseline Losses (season)</label>
-            <input type="number" min={0} value={mlbb.profile.baseLosses} onChange={(e) => onUpdateProfile({ baseLosses: Math.max(0, Number(e.target.value) || 0) })} className="studio-input mt-1.5 font-mono tabular" />
           </div>
         </section>
       ) : null}

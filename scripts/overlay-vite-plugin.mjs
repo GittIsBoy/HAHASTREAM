@@ -584,12 +584,19 @@ export function createLocalOverlayMiddleware() {
               let losses;
               let statsSource = null;
               let seasonId = null;
+              const statsDiag = {};
               try {
                 const seasonRes = await fetch(`${apiRoot}/user/season?lang=en`, {
                   headers,
                   signal: AbortSignal.timeout(10000),
                 });
                 const seasonJson = await readUpstreamJson(seasonRes);
+                statsDiag.season = {
+                  status: seasonRes.status,
+                  code: seasonJson?.code,
+                  msg: seasonJson?.msg || seasonJson?.message || null,
+                  sids: seasonJson?.data?.sids ?? null,
+                };
                 const rawSids = String(seasonJson?.data?.sids || '').trim();
                 const parsedSids = rawSids
                   .split(/[\s,]+/)
@@ -613,8 +620,16 @@ export function createLocalOverlayMiddleware() {
                       headers,
                       signal: AbortSignal.timeout(10000),
                     });
-                    if (!matchRes.ok) break;
                     const matchJson = await readUpstreamJson(matchRes);
+                    if (page === 0) {
+                      statsDiag.matches = {
+                        status: matchRes.status,
+                        code: matchJson?.code,
+                        msg: matchJson?.msg || matchJson?.message || null,
+                        count: Array.isArray(matchJson?.data?.result) ? matchJson.data.result.length : null,
+                      };
+                    }
+                    if (!matchRes.ok) break;
                     const items = Array.isArray(matchJson?.data?.result) ? matchJson.data.result : [];
                     if (items.length === 0) break;
                     for (const item of items) {
@@ -642,8 +657,8 @@ export function createLocalOverlayMiddleware() {
                     statsSource = 'season-matches';
                   }
                 }
-              } catch {
-                // Fallback below
+              } catch (e) {
+                statsDiag.seasonError = e?.message || String(e);
               }
 
               if (wins === undefined || losses === undefined) {
@@ -653,6 +668,13 @@ export function createLocalOverlayMiddleware() {
                     signal: AbortSignal.timeout(10000),
                   });
                   const statsJson = await readUpstreamJson(statsRes);
+                  statsDiag.stats = {
+                    status: statsRes.status,
+                    code: statsJson?.code,
+                    msg: statsJson?.msg || statsJson?.message || null,
+                    wc: statsJson?.data?.wc ?? null,
+                    tc: statsJson?.data?.tc ?? null,
+                  };
                   if (statsRes.ok && statsJson?.data && typeof statsJson.data.tc === 'number') {
                     const wc = Math.max(0, Number(statsJson.data.wc) || 0);
                     const tc = Math.max(wc, Number(statsJson.data.tc) || 0);
@@ -660,8 +682,8 @@ export function createLocalOverlayMiddleware() {
                     losses = tc - wc;
                     statsSource = 'overall-stats';
                   }
-                } catch {
-                  // Keep wins/losses undefined if stats endpoint times out
+                } catch (e) {
+                  statsDiag.statsError = e?.message || String(e);
                 }
               }
 

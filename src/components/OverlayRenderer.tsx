@@ -397,6 +397,13 @@ export function OverlayRenderer({
                     <span className="text-[10px] mr-1" style={{ color: theme.textMuted }}>LOSE</span>
                     <span className="font-bold" style={{ color: lossColor }}>{snapshot.losses}</span>
                   </span>
+                  <span style={{ color: theme.dividerColor }}>|</span>
+                  <span>
+                    <span className="text-[10px] mr-1" style={{ color: theme.textMuted }}>WR</span>
+                    <span className="font-bold" style={{ color: theme.textPrimary }}>
+                      {snapshot.winRate.toFixed(snapshot.winRate % 1 === 0 ? 0 : 1)}%
+                    </span>
+                  </span>
                   {showStreak ? (
                     <>
                       <span style={{ color: theme.dividerColor }}>|</span>
@@ -643,15 +650,25 @@ export function OverlayRenderer({
                 ) : (
                   <span />
                 )}
-                {showStreak ? (
-                  <span
-                    className="font-mono text-[12px] font-bold tabular"
-                    style={{ color: snapshot.streakType === 'win' ? winColor : lossColor }}
-                  >
-                    {snapshot.streakType === 'win' ? 'W' : 'L'}
-                    {snapshot.streakCount}
-                  </span>
-                ) : null}
+                <div className="flex items-center gap-2.5 font-mono tabular leading-none">
+                  {showRecord ? (
+                    <span className="inline-flex items-baseline gap-1.5">
+                      <span className="text-[11px]" style={{ color: theme.textSecondary }}>WR</span>
+                      <span className="text-[15px] font-bold" style={{ color: theme.textPrimary }}>
+                        {snapshot.winRate.toFixed(snapshot.winRate % 1 === 0 ? 0 : 1)}%
+                      </span>
+                    </span>
+                  ) : null}
+                  {showStreak ? (
+                    <span
+                      className="text-[12px] font-bold"
+                      style={{ color: snapshot.streakType === 'win' ? winColor : lossColor }}
+                    >
+                      {snapshot.streakType === 'win' ? 'W' : 'L'}
+                      {snapshot.streakCount}
+                    </span>
+                  ) : null}
+                </div>
               </div>
             </div>
           </div>
