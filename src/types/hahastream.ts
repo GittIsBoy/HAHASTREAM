@@ -232,4 +232,4 @@ export interface ComputedGameStats {
   recentOutcomes: Array<'win' | 'loss'>;
 }
 
-export type NavRoute = 'accounts' | 'mlbb' | 'valorant' | 'valorant-setup' | 'obs' | 'queue';
+export type NavRoute = 'accounts' | 'mlbb' | 'valorant' | 'mlbb-setup' | 'valorant-setup' | 'obs' | 'queue';

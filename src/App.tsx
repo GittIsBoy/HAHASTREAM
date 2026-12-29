@@ -27,6 +27,7 @@ import type { ValorantRegion } from './engines/valorant/config';
 import { Sidebar } from './components/Sidebar';
 import { AccountsView } from './components/AccountsView';
 import { MlbbWorkspace } from './components/MlbbWorkspace';
+import { MlbbSetupView } from './components/MlbbSetupView';
 import { ValorantWorkspace } from './components/ValorantWorkspace';
 import { ValorantSetupView } from './components/ValorantSetupView';
 import { ObsSetupView } from './components/ObsSetupView';
@@ -817,6 +818,10 @@ function DashboardShell() {
               }
               onSendTestPing={() => handleSendTestPing('valorant')}
             />
+          ) : null}
+
+          {activeRoute === 'mlbb-setup' ? (
+            <MlbbSetupView onNavigate={setActiveRoute} />
           ) : null}
 
           {activeRoute === 'valorant-setup' ? (

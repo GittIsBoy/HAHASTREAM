@@ -114,6 +114,22 @@ export function Sidebar({
           <div className="px-3 text-[11px] font-medium text-ink-muted mb-1">Panduan</div>
           <button
             type="button"
+            onClick={() => onNavigate('mlbb-setup')}
+            className={`w-full h-10 px-3.5 rounded-full flex items-center gap-3 text-[13px] transition-colors duration-150 ${
+              activeRoute === 'mlbb-setup'
+                ? 'bg-paper text-ink-dark font-semibold shadow-sm'
+                : 'text-ink-secondary font-medium hover:bg-raised/70 hover:text-ink'
+            }`}
+          >
+            <BookOpen
+              size={16}
+              strokeWidth={activeRoute === 'mlbb-setup' ? 2 : 1.6}
+              className={activeRoute === 'mlbb-setup' ? 'text-ink-dark shrink-0' : 'text-ink-muted shrink-0'}
+            />
+            <span className="truncate flex-1 text-left">Setup MLBB</span>
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigate('valorant-setup')}
             className={`w-full h-10 px-3.5 rounded-full flex items-center gap-3 text-[13px] transition-colors duration-150 ${
               activeRoute === 'valorant-setup'
