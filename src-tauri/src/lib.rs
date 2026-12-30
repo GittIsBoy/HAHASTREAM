@@ -1,3 +1,4 @@
+pub mod license;
 pub mod ranks;
 pub mod sync;
 
@@ -463,6 +464,9 @@ pub fn run() {
             publish_overlay_snapshot,
             check_for_update,
             install_update,
+            license::get_license_status,
+            license::activate_license,
+            license::clear_license,
             sync::sync_valorant,
             sync::mlbb_request_code,
             sync::mlbb_verify_code,

@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Lock,
   UserCheck,
 } from 'lucide-react';
 import type {
@@ -15,12 +16,14 @@ interface SidebarProps {
   activeRoute: NavRoute;
   onNavigate: (route: NavRoute) => void;
   state: AppState;
+  licenseActive: boolean;
 }
 
 export function Sidebar({
   activeRoute,
   onNavigate,
   state,
+  licenseActive,
 }: SidebarProps) {
   const mlbbProgress = calculateMlbbProgress(state.mlbb.rank);
   const valProgress = calculateValorantProgress(state.valorant.rank);
@@ -59,6 +62,13 @@ export function Sidebar({
               className={activeRoute === 'accounts' ? 'text-ink-dark shrink-0' : 'text-ink-muted shrink-0'}
             />
             <span className="truncate flex-1 text-left">Akun & sync</span>
+            {!licenseActive ? (
+              <Lock
+                size={13}
+                strokeWidth={2}
+                className={activeRoute === 'accounts' ? 'text-ink-dark/70 shrink-0' : 'text-ink-muted shrink-0'}
+              />
+            ) : null}
           </button>
         </div>
 

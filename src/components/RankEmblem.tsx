@@ -39,18 +39,6 @@ export function RankEmblem({
           </svg>
         )}
       </div>
-
-      {animate ? (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div
-            className="anim-emblem-sheen h-full w-1/3"
-            style={{
-              background:
-                'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.42) 50%, transparent 100%)',
-            }}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }

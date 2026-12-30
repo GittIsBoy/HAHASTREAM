@@ -2,10 +2,18 @@ import { useState } from 'react';
 import {
   ArrowUpRight,
   Check,
+  KeyRound,
+  MessageCircle,
   RefreshCw,
   ShieldCheck,
   Unlink,
 } from 'lucide-react';
+import {
+  buildWhatsAppOrderUrl,
+  formatLicenseExpiry,
+  formatPlanLabel,
+  type LicenseStatus,
+} from '../lib/licenseClient';
 import {
   VALORANT_REGIONAL_THRESHOLDS,
   type ValorantRegion,
@@ -23,6 +31,8 @@ import { RankEmblem } from './RankEmblem';
 
 interface AccountsViewProps {
   state: AppState;
+  licenseStatus: LicenseStatus;
+  onReplaceLicense: () => void;
   onUpdateMlbbProfile: (patch: {
     playerName?: string;
     playerTag?: string;
@@ -70,6 +80,8 @@ function statusBadgeMeta(status: AccountSyncConfig['adapterStatus']) {
 
 export function AccountsView({
   state,
+  licenseStatus,
+  onReplaceLicense,
   onUpdateMlbbProfile,
   onUpdateValorantProfile,
   onRequestMlbbOtp,
@@ -127,6 +139,47 @@ export function AccountsView({
           <span>Sync semua akun</span>
         </button>
       </header>
+
+      {/* Active License Strip */}
+      <div className="rounded-[18px] bg-card border border-hairline px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#34d399]">
+            <ShieldCheck size={14} />
+            Lisensi aktif
+          </span>
+          <span className="text-[12px] font-mono text-ink-secondary">
+            {formatPlanLabel(licenseStatus.plan, licenseStatus.expiresAt)}
+          </span>
+          <span className="text-[12px] font-mono text-ink-muted tabular">
+            · {licenseStatus.expiresAt ? `Berlaku s/d ${formatLicenseExpiry(licenseStatus.expiresAt)}` : 'Tanpa batas waktu'}
+          </span>
+          <span className="text-[11px] font-mono text-ink-muted hidden sm:inline">
+            · {licenseStatus.deviceId}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {licenseStatus.expiresAt ? (
+            <a
+              href={buildWhatsAppOrderUrl(licenseStatus.deviceId, true)}
+              target="_blank"
+              rel="noreferrer"
+              className="studio-btn-ghost h-8 px-3 text-[12px]"
+            >
+              <MessageCircle size={13} />
+              <span>Perpanjang WA</span>
+            </a>
+          ) : null}
+          <button
+            type="button"
+            onClick={onReplaceLicense}
+            className="studio-btn-secondary h-8 px-3 text-[12px]"
+          >
+            <KeyRound size={13} />
+            <span>Ganti key</span>
+          </button>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
         {/* ==================== MLBB ==================== */}

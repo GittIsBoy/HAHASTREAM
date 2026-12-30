@@ -26,6 +26,13 @@ import { applyValorantMatch, type ValorantRankState } from './engines/valorant/p
 import type { ValorantRegion } from './engines/valorant/config';
 import { Sidebar } from './components/Sidebar';
 import { AccountsView } from './components/AccountsView';
+import { LicenseGate } from './components/LicenseGate';
+import {
+  activateLicense,
+  clearLicense,
+  getLicenseStatus,
+  type LicenseStatus,
+} from './lib/licenseClient';
 import { MlbbWorkspace } from './components/MlbbWorkspace';
 import { MlbbSetupView } from './components/MlbbSetupView';
 import { ValorantWorkspace } from './components/ValorantWorkspace';
@@ -50,6 +57,15 @@ export function App() {
 function DashboardShell() {
   const [state, setState] = useState<AppState>(() => loadPersistedState());
   const [activeRoute, setActiveRoute] = useState<NavRoute>('accounts');
+  const [licenseStatus, setLicenseStatus] = useState<LicenseStatus>({
+    active: false,
+    reason: 'loading',
+    deviceId: '',
+    plan: null,
+    expiresAt: null,
+    expiresAtUnix: null,
+    message: null,
+  });
   const [testPingGame, setTestPingGame] = useState<GameType | null>(null);
   // Session-only secret: never persisted in localStorage or broadcast to /overlay
   const [mlbbSessionToken, setMlbbSessionToken] = useState('');
@@ -67,6 +83,41 @@ function DashboardShell() {
     persistState(state);
     void publishOverlaySnapshots(state, 'state_update');
   }, [state.mlbb, state.valorant, state.matches, state.connectionStatus, state.lastLocalUpdateAt]);
+
+  // Load offline Ed25519 license status on startup
+  useEffect(() => {
+    let active = true;
+    void getLicenseStatus()
+      .then((status) => {
+        if (active) setLicenseStatus(status);
+      })
+      .catch(() => {
+        if (active) {
+          setLicenseStatus({
+            active: false,
+            reason: 'invalid',
+            deviceId: '',
+            plan: null,
+            expiresAt: null,
+            expiresAtUnix: null,
+            message: 'Gagal memeriksa status lisensi.',
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleActivateLicense = useCallback(async (key: string) => {
+    const status = await activateLicense(key);
+    setLicenseStatus(status);
+    return status;
+  }, []);
+
+  const handleReplaceLicense = useCallback(() => {
+    void clearLicense().then(setLicenseStatus);
+  }, []);
 
   // Poll local loopback server telemetry
   useEffect(() => {
@@ -640,6 +691,7 @@ function DashboardShell() {
 
   // Real auto-poll intervals for Valorant & MLBB when auto-sync is enabled
   useEffect(() => {
+    if (!licenseStatus.active) return;
     const intervalSec = state.valorant.profile.syncConfig.pollIntervalSec;
     if (!state.valorant.profile.syncConfig.autoSyncEnabled || !intervalSec) return;
     if (!state.valorant.profile.playerName || !state.valorant.profile.playerTag) return;
@@ -648,6 +700,7 @@ function DashboardShell() {
     }, intervalSec * 1000);
     return () => window.clearInterval(t);
   }, [
+    licenseStatus.active,
     state.valorant.profile.syncConfig.autoSyncEnabled,
     state.valorant.profile.syncConfig.pollIntervalSec,
     state.valorant.profile.playerName,
@@ -656,6 +709,7 @@ function DashboardShell() {
   ]);
 
   useEffect(() => {
+    if (!licenseStatus.active) return;
     const intervalSec = state.mlbb.profile.syncConfig.pollIntervalSec;
     if (!state.mlbb.profile.syncConfig.autoSyncEnabled || !intervalSec) return;
     if (!mlbbSessionToken) return;
@@ -664,6 +718,7 @@ function DashboardShell() {
     }, intervalSec * 1000);
     return () => window.clearInterval(t);
   }, [
+    licenseStatus.active,
     state.mlbb.profile.syncConfig.autoSyncEnabled,
     state.mlbb.profile.syncConfig.pollIntervalSec,
     mlbbSessionToken,
@@ -680,15 +735,23 @@ function DashboardShell() {
 
   return (
     <div className="min-h-screen flex bg-canvas text-ink">
-      <Sidebar activeRoute={activeRoute} onNavigate={setActiveRoute} state={state} />
+      <Sidebar
+        activeRoute={activeRoute}
+        onNavigate={setActiveRoute}
+        state={state}
+        licenseActive={licenseStatus.active}
+      />
 
       <main className="flex-1 min-w-0 px-6 py-7 lg:px-8 lg:py-8">
         <div className="max-w-[1440px] mx-auto">
           <UpdateNotice />
           {activeRoute === 'accounts' ? (
-            <AccountsView
-              state={state}
-              onUpdateMlbbProfile={(patch: {
+            licenseStatus.active ? (
+              <AccountsView
+                state={state}
+                licenseStatus={licenseStatus}
+                onReplaceLicense={handleReplaceLicense}
+                onUpdateMlbbProfile={(patch: {
                 playerName?: string;
                 playerTag?: string;
                 mlbbUserId?: string;
@@ -747,6 +810,12 @@ function DashboardShell() {
               onUnlinkAccount={handleUnlinkAccount}
               onNavigate={setActiveRoute}
             />
+            ) : (
+              <LicenseGate
+                status={licenseStatus}
+                onActivate={handleActivateLicense}
+              />
+            )
           ) : null}
 
           {activeRoute === 'mlbb' ? (

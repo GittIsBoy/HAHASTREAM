@@ -156,7 +156,13 @@ pub struct MlbbFetchParams {
 }
 
 #[tauri::command]
-pub async fn sync_valorant(params: ValorantSyncParams) -> Result<Value, String> {
+pub async fn sync_valorant(
+    app: tauri::AppHandle,
+    params: ValorantSyncParams,
+) -> Result<Value, String> {
+    if let Err(msg) = crate::license::require_active_license(&app) {
+        return Ok(json!({ "ok": false, "code": "LICENSE_LOCKED", "error": msg }));
+    }
     let name = params.name.trim();
     let tag = params.tag.trim().trim_start_matches('#');
     let region = params.region.trim().to_ascii_lowercase();
@@ -361,7 +367,13 @@ pub async fn sync_valorant(params: ValorantSyncParams) -> Result<Value, String> 
 }
 
 #[tauri::command]
-pub async fn mlbb_request_code(params: MlbbOtpRequestParams) -> Result<Value, String> {
+pub async fn mlbb_request_code(
+    app: tauri::AppHandle,
+    params: MlbbOtpRequestParams,
+) -> Result<Value, String> {
+    if let Err(msg) = crate::license::require_active_license(&app) {
+        return Ok(json!({ "ok": false, "code": "LICENSE_LOCKED", "error": msg }));
+    }
     let base = params
         .provider_base_url
         .as_deref()
@@ -461,7 +473,13 @@ pub async fn mlbb_request_code(params: MlbbOtpRequestParams) -> Result<Value, St
 }
 
 #[tauri::command]
-pub async fn mlbb_verify_code(params: MlbbOtpVerifyParams) -> Result<Value, String> {
+pub async fn mlbb_verify_code(
+    app: tauri::AppHandle,
+    params: MlbbOtpVerifyParams,
+) -> Result<Value, String> {
+    if let Err(msg) = crate::license::require_active_license(&app) {
+        return Ok(json!({ "ok": false, "code": "LICENSE_LOCKED", "error": msg }));
+    }
     let base = params
         .provider_base_url
         .as_deref()
@@ -563,7 +581,13 @@ pub async fn mlbb_verify_code(params: MlbbOtpVerifyParams) -> Result<Value, Stri
 }
 
 #[tauri::command]
-pub async fn mlbb_fetch_sync(params: MlbbFetchParams) -> Result<Value, String> {
+pub async fn mlbb_fetch_sync(
+    app: tauri::AppHandle,
+    params: MlbbFetchParams,
+) -> Result<Value, String> {
+    if let Err(msg) = crate::license::require_active_license(&app) {
+        return Ok(json!({ "ok": false, "code": "LICENSE_LOCKED", "error": msg }));
+    }
     let base = params
         .provider_base_url
         .as_deref()

@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HAHASTREAM — License Admin Generator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0b0d;
+      --card: #121418;
+      --raised: #1a1d24;
+      --border: rgba(255, 255, 255, 0.08);
+      --ink: #f2f3f5;
+      --muted: #9ea3b0;
+      --accent: #4c9aff;
+      --ok: #34d399;
+      --warn: #f5b544;
+      --err: #f4656e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+      padding: 28px 16px 60px;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+    .sub { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .between { justify-content: space-between; }
+    label { font-size: 12px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 6px; }
+    input[type="text"], input[type="date"], textarea {
+      width: 100%;
+      background: var(--raised);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, .file-btn {
+      cursor: pointer;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--raised);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 9px 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover, .file-btn:hover { background: #232730; }
+    button.active {
+      background: #f2f3f5;
+      color: #0a0b0d;
+      border-color: transparent;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+      padding: 10px 18px;
+      font-size: 13px;
+    }
+    button.primary:hover { background: #60a6ff; }
+    button.paper {
+      background: #f2f3f5;
+      color: #0a0b0d;
+      border-color: transparent;
+    }
+    button.danger { color: var(--err); }
+    .badge {
+      font-size: 11px;
+      font-family: ui-monospace, monospace;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.12);
+      color: var(--ok);
+    }
+    .badge.warn { background: rgba(245, 181, 68, 0.14); color: var(--warn); }
+    .msg { font-size: 12px; }
+    .msg.err { color: var(--err); }
+    .msg.ok { color: var(--ok); }
+    .history-item {
+      border: 1px solid var(--border);
+      background: var(--raised);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .small { font-size: 11px; color: var(--muted); }
+    .hide { display: none; }
+    input[type="file"] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>HAHASTREAM — License Admin</h1>
+      <p class="sub">Generator license key offline (Ed25519). Jangan pernah bagikan file private key ke siapa pun.</p>
+    </header>
+
+    <!-- Private Key Card -->
+    <section class="card">
+      <div class="row between">
+        <div>
+          <strong>1. Private Key Admin</strong>
+          <div class="small">Muat file <code>.license-admin/private-key.jwk.json</code> sekali saja di browser laptop kamu.</div>
+        </div>
+        <span id="key-badge" class="badge warn">Belum dimuat</span>
+      </div>
+
+      <div class="row">
+        <label class="file-btn" style="margin:0">
+          Pilih private-key.jwk.json
+          <input id="key-file" type="file" accept=".json,application/json" />
+        </label>
+        <button id="toggle-paste" type="button">Paste JSON manual</button>
+        <button id="forget-key" type="button" class="danger hide">Hapus dari browser</button>
+      </div>
+
+      <div id="paste-box" class="hide">
+        <textarea id="key-json" rows="4" placeholder='{"kty":"OKP","crv":"Ed25519","d":"...","x":"..."}'></textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="save-pasted-key" type="button" class="paper">Simpan Private Key</button>
+        </div>
+      </div>
+
+      <div id="key-msg" class="msg"></div>
+    </section>
+
+    <!-- Generator Card -->
+    <section class="card">
+      <strong>2. Buat License Key</strong>
+
+      <div>
+        <label for="device-id">ID Perangkat User (copy dari WhatsApp)</label>
+        <input id="device-id" type="text" placeholder="HS-XXXX-XXXX-XXXX" autocomplete="off" />
+      </div>
+
+      <div>
+        <label>Masa Aktif</label>
+        <div class="presets" id="presets">
+          <button type="button" data-plan="7d">7 Hari</button>
+          <button type="button" data-plan="30d" class="active">30 Hari</button>
+          <button type="button" data-plan="90d">90 Hari</button>
+          <button type="button" data-plan="365d">1 Tahun</button>
+          <button type="button" data-plan="lifetime">Lifetime</button>
+          <button type="button" data-plan="custom">Tanggal custom</button>
+        </div>
+      </div>
+
+      <div id="custom-date-wrap" class="hide">
+        <label for="custom-date">Berlaku sampai tanggal (akhir hari 23:59)</label>
+        <input id="custom-date" type="date" />
+      </div>
+
+      <div class="row between">
+        <span id="expiry-preview" class="small mono"></span>
+        <button id="generate-btn" type="button" class="primary">Generate Key</button>
+      </div>
+
+      <div id="gen-msg" class="msg"></div>
+
+      <div id="result-box" class="hide" style="border-top:1px solid var(--border); padding-top:14px; display:flex; flex-direction:column; gap:10px;">
+        <div>
+          <label for="output-key">License Key</label>
+          <textarea id="output-key" rows="3" readonly></textarea>
+        </div>
+        <div class="row">
+          <button id="copy-key" type="button" class="paper">Salin Key saja</button>
+          <button id="copy-wa" type="button">Salin Pesan Balasan WA</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- History Card -->
+    <section class="card">
+      <div class="row between">
+        <strong>3. Riwayat Key yang Dibuat (lokal browser)</strong>
+        <button id="clear-history" type="button" class="danger">Hapus riwayat</button>
+      </div>
+      <div id="history-list" class="small">Belum ada riwayat.</div>
+    </section>
+  </div>
+
+  <script>
+    const LS_PRIV_KEY = 'hahastream.admin.privJwk';
+    const LS_HISTORY = 'hahastream.admin.history';
+    const PREFIX = 'HS1';
+    const EXPECTED_PUBLIC_HEX = '6792a3639fadb33f9f01ca4aba6e67a7e2227fcdf11bb755a6985e3267d84423';
+
+    let activeCryptoKey = null;
+    let selectedPlan = '30d';
+    let lastGenerated = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function bytesToBase64Url(bytes) {
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function base64UrlToBytes(input) {
+      const padded = input.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(input.length / 4) * 4, '=');
+      const binary = atob(padded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
+
+    function bytesToHex(bytes) {
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function normalizeDeviceId(raw) {
+      return raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    }
+
+    function formatDateId(unixSec) {
+      if (!unixSec) return 'Lifetime (tanpa batas waktu)';
+      return new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(unixSec * 1000));
+    }
+
+    function computeExpiryUnix(plan) {
+      if (plan === 'lifetime') return 0;
+      const now = new Date();
+      if (plan === 'custom') {
+        const val = $('custom-date').value;
+        if (!val) return null;
+        const dt = new Date(val + 'T23:59:59');
+        if (Number.isNaN(dt.getTime())) return null;
+        return Math.floor(dt.getTime() / 1000);
+      }
+      const daysMap = { '7d': 7, '30d': 30, '90d': 90, '365d': 365 };
+      const days = daysMap[plan] || 30;
+      const end = new Date(now.getTime() + days * 86400 * 1000);
+      end.setHours(23, 59, 59, 0);
+      return Math.floor(end.getTime() / 1000);
+    }
+
+    function updateExpiryPreview() {
+      const exp = computeExpiryUnix(selectedPlan);
+      $('expiry-preview').textContent = exp === null
+        ? 'Pilih tanggal berakhir'
+        : exp === 0
+          ? 'Berlaku: Lifetime'
+          : 'Berlaku s/d: ' + formatDateId(exp);
+    }
+
+    async function loadPrivateJwk(jwk, persist) {
+      try {
+        if (!jwk || jwk.kty !== 'OKP' || jwk.crv !== 'Ed25519' || !jwk.d || !jwk.x) {
+          throw new Error('File JSON bukan Ed25519 private key JWK yang valid.');
+        }
+        const pubHex = bytesToHex(base64UrlToBytes(jwk.x));
+        if (pubHex !== EXPECTED_PUBLIC_HEX) {
+          throw new Error('Private key ini tidak cocok dengan public key di aplikasi HAHASTREAM!');
+        }
+        const key = await crypto.subtle.importKey('jwk', jwk, { name: 'Ed25519' }, false, ['sign']);
+        activeCryptoKey = key;
+        if (persist) localStorage.setItem(LS_PRIV_KEY, JSON.stringify(jwk));
+        $('key-badge').textContent = 'Siap digunakan';
+        $('key-badge').className = 'badge';
+        $('forget-key').classList.remove('hide');
+        $('key-msg').className = 'msg ok';
+        $('key-msg').textContent = 'Private key cocok dengan public key HAHASTREAM.';
+        $('paste-box').classList.add('hide');
+      } catch (err) {
+        activeCryptoKey = null;
+        $('key-badge').textContent = 'Belum dimuat';
+        $('key-badge').className = 'badge warn';
+        $('key-msg').className = 'msg err';
+        $('key-msg').textContent = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    function buildWaReply(entry) {
+      const expText = entry.expiresAtUnix === 0
+        ? 'Lifetime'
+        : formatDateId(entry.expiresAtUnix);
+      return [
+        'Halo kak, ini license key HAHASTREAM kamu:',
+        '',
+        entry.key,
+        '',
+        'ID Perangkat: ' + entry.deviceId,
+        'Berlaku s/d: ' + expText,
+        '',
+        'Silakan paste key di menu Akun & sync → Aktifkan lisensi.',
+      ].join('\n');
+    }
+
+    function loadHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(LS_HISTORY) || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function saveHistory(items) {
+      localStorage.setItem(LS_HISTORY, JSON.stringify(items.slice(0, 50)));
+    }
+
+    function renderHistory() {
+      const list = loadHistory();
+      const box = $('history-list');
+      if (!list.length) {
+        box.className = 'small';
+        box.textContent = 'Belum ada riwayat.';
+        return;
+      }
+      box.className = '';
+      box.style.display = 'flex';
+      box.style.flexDirection = 'column';
+      box.style.gap = '8px';
+      box.innerHTML = '';
+      list.forEach((item) => {
+        const el = document.createElement('div');
+        el.className = 'history-item';
+        const top = document.createElement('div');
+        top.className = 'row between';
+        const meta = document.createElement('div');
+        meta.innerHTML = `<span class="mono" style="font-weight:600">${item.deviceId}</span> · <span class="small">${item.plan} · ${item.expiresAtUnix ? 's/d ' + formatDateId(item.expiresAtUnix) : 'Lifetime'}</span>`;
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.textContent = 'Salin Key';
+        copyBtn.onclick = () => copyText(item.key, copyBtn, 'Tersalin!');
+        top.appendChild(meta);
+        top.appendChild(copyBtn);
+        const keyLine = document.createElement('div');
+        keyLine.className = 'mono small';
+        keyLine.style.wordBreak = 'break-all';
+        keyLine.textContent = item.key;
+        el.appendChild(top);
+        el.appendChild(keyLine);
+        box.appendChild(el);
+      });
+    }
+
+    async function copyText(text, btn, doneLabel) {
+      await navigator.clipboard.writeText(text);
+      const old = btn.textContent;
+      btn.textContent = doneLabel;
+      setTimeout(() => { btn.textContent = old; }, 1400);
+    }
+
+    // Wire events
+    $('key-file').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      try {
+        await loadPrivateJwk(JSON.parse(text), true);
+      } catch {
+        $('key-msg').className = 'msg err';
+        $('key-msg').textContent = 'Format file JSON tidak valid.';
+      }
+    });
+
+    $('toggle-paste').addEventListener('click', () => {
+      $('paste-box').classList.toggle('hide');
+    });
+
+    $('save-pasted-key').addEventListener('click', async () => {
+      try {
+        const jwk = JSON.parse($('key-json').value.trim());
+        await loadPrivateJwk(jwk, true);
+      } catch {
+        $('key-msg').className = 'msg err';
+        $('key-msg').textContent = 'Format JSON tidak valid.';
+      }
+    });
+
+    $('forget-key').addEventListener('click', () => {
+      localStorage.removeItem(LS_PRIV_KEY);
+      activeCryptoKey = null;
+      $('key-badge').textContent = 'Belum dimuat';
+      $('key-badge').className = 'badge warn';
+      $('forget-key').classList.add('hide');
+      $('key-msg').className = 'msg';
+      $('key-msg').textContent = 'Private key dihapus dari browser.';
+    });
+
+    $('presets').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-plan]');
+      if (!btn) return;
+      selectedPlan = btn.dataset.plan;
+      Array.from($('presets').querySelectorAll('button')).forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      $('custom-date-wrap').classList.toggle('hide', selectedPlan !== 'custom');
+      updateExpiryPreview();
+    });
+
+    $('custom-date').addEventListener('change', updateExpiryPreview);
+
+    $('generate-btn').addEventListener('click', async () => {
+      $('gen-msg').className = 'msg';
+      $('gen-msg').textContent = '';
+
+      if (!activeCryptoKey) {
+        $('gen-msg').className = 'msg err';
+        $('gen-msg').textContent = 'Muat private key admin terlebih dahulu.';
+        return;
+      }
+
+      const deviceId = normalizeDeviceId($('device-id').value);
+      if (!/^HS-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(deviceId)) {
+        $('gen-msg').className = 'msg err';
+        $('gen-msg').textContent = 'Format ID perangkat harus seperti HS-XXXX-XXXX-XXXX.';
+        return;
+      }
+
+      const expiresAtUnix = computeExpiryUnix(selectedPlan);
+      if (expiresAtUnix === null) {
+        $('gen-msg').className = 'msg err';
+        $('gen-msg').textContent = 'Pilih tanggal berakhir yang valid.';
+        return;
+      }
+
+      try {
+        const payload = { v: 1, d: deviceId, e: expiresAtUnix, p: selectedPlan };
+        const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
+        const payloadB64 = bytesToBase64Url(payloadBytes);
+        const message = new TextEncoder().encode(`${PREFIX}.${payloadB64}`);
+        const sigBuffer = await crypto.subtle.sign('Ed25519', activeCryptoKey, message);
+        const sigB64 = bytesToBase64Url(new Uint8Array(sigBuffer));
+        const key = `${PREFIX}.${payloadB64}.${sigB64}`;
+
+        const entry = {
+          deviceId,
+          plan: selectedPlan,
+          expiresAtUnix,
+          key,
+          createdAt: new Date().toISOString(),
+        };
+        lastGenerated = entry;
+        $('output-key').value = key;
+        $('result-box').classList.remove('hide');
+        $('result-box').style.display = 'flex';
+        $('gen-msg').className = 'msg ok';
+        $('gen-msg').textContent = 'License key berhasil dibuat.';
+
+        const history = loadHistory();
+        history.unshift(entry);
+        saveHistory(history);
+        renderHistory();
+      } catch (err) {
+        $('gen-msg').className = 'msg err';
+        $('gen-msg').textContent = 'Gagal menandatangani key (pastikan browser Chrome/Edge versi terbaru): ' + (err?.message || err);
+      }
+    });
+
+    $('copy-key').addEventListener('click', () => {
+      if (!lastGenerated) return;
+      copyText(lastGenerated.key, $('copy-key'), 'Key Tersalin!');
+    });
+
+    $('copy-wa').addEventListener('click', () => {
+      if (!lastGenerated) return;
+      copyText(buildWaReply(lastGenerated), $('copy-wa'), 'Pesan WA Tersalin!');
+    });
+
+    $('clear-history').addEventListener('click', () => {
+      localStorage.removeItem(LS_HISTORY);
+      renderHistory();
+    });
+
+    // Init
+    (async () => {
+      const d = new Date(Date.now() + 30 * 86400 * 1000);
+      $('custom-date').value = d.toISOString().slice(0, 10);
+      updateExpiryPreview();
+      renderHistory();
+      const saved = localStorage.getItem(LS_PRIV_KEY);
+      if (saved) {
+        try {
+          await loadPrivateJwk(JSON.parse(saved), false);
+        } catch {
+          // ignore
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
