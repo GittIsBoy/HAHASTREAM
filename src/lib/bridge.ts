@@ -11,6 +11,29 @@ import { createInitialValorantState } from '../engines/valorant/progression';
 const STORAGE_KEY = 'hahastream.v6.state';
 const OVERLAY_KEY_PREFIX = 'hahastream.v6.overlay.';
 const CHANNEL_NAME = 'hahastream-overlay-sync';
+const DEFAULT_OVERLAY_RELAY_URL = 'https://hahastream-overlay-relay.sigitwahaba.workers.dev';
+const OVERLAY_RELAY_URL = (
+  (import.meta.env.VITE_OVERLAY_RELAY_URL as string | undefined) || DEFAULT_OVERLAY_RELAY_URL
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+function publishToCloudRelay(
+  relayUrl: string,
+  token: string,
+  gameType: GameType,
+  eventType: 'state_update' | 'test_ping',
+  payload: PublicOverlaySnapshot
+): void {
+  if (!relayUrl || !token) return;
+  void fetch(`${relayUrl}/api/publish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, gameType, eventType, payload }),
+  }).catch(() => {
+    // Keep local overlay working even if cloud relay is unreachable
+  });
+}
 
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -312,6 +335,12 @@ export async function publishOverlaySnapshots(
       });
     }
     channel.close();
+  }
+
+  if (OVERLAY_RELAY_URL && state.server.running) {
+    for (const g of games) {
+      publishToCloudRelay(OVERLAY_RELAY_URL, state.server.token, g, eventType, snapshots[g]);
+    }
   }
 
   if (isTauriRuntime()) {

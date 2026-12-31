@@ -234,11 +234,17 @@ export function formatOverlayUrl(
   token: string,
   gameType?: GameType
 ): string {
+  const publicOrigin = (
+    (import.meta.env.VITE_OVERLAY_PUBLIC_URL as string | undefined) || ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   const origin =
-    !isTauri && typeof window !== 'undefined' && window.location.protocol.startsWith('http')
+    publicOrigin ||
+    (!isTauri && typeof window !== 'undefined' && window.location.protocol.startsWith('http')
       ? window.location.origin
-      : `http://${bindHost}:${port}`;
+      : `http://${bindHost}:${port}`);
   const gameParam = gameType ? `&game=${gameType}` : '';
   return `${origin}/overlay?token=${encodeURIComponent(token)}${gameParam}`;
 }

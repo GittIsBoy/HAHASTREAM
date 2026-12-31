@@ -7,8 +7,27 @@ type LinkState = 'connecting' | 'live' | 'reconnecting' | 'unauthorized' | 'stop
 
 export function OverlayPage() {
   const params = new URLSearchParams(window.location.search);
-  const gameParam = (params.get('game') === 'valorant' ? 'valorant' : 'mlbb') as GameType;
+  const pathParts = window.location.pathname.toLowerCase().split('/').filter(Boolean);
+  const pathGame = pathParts.includes('valorant') ? 'valorant' : pathParts.includes('mlbb') ? 'mlbb' : null;
+  const rawQueryGame = (params.get('game') || '').trim().toLowerCase();
+  const gameParam: GameType =
+    pathGame ?? (rawQueryGame.startsWith('valorant') || rawQueryGame === 'val' ? 'valorant' : 'mlbb');
   const token = params.get('token') || '';
+  const defaultRelayUrl =
+    window.location.protocol === 'https:'
+      ? 'https://hahastream-overlay-relay.sigitwahaba.workers.dev'
+      : '';
+  const relayBase = (
+    params.get('relay') ||
+    (import.meta.env.VITE_OVERLAY_RELAY_URL as string | undefined) ||
+    defaultRelayUrl
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const apiOrigin = relayBase || window.location.origin;
+  const wsOrigin = relayBase
+    ? relayBase.replace(/^https:\/\//i, 'wss://').replace(/^http:\/\//i, 'ws://')
+    : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
 
   const [snapshot, setSnapshot] = useState<PublicOverlaySnapshot | null>(() =>
     readStoredOverlaySnapshot(gameParam)
@@ -55,7 +74,7 @@ export function OverlayPage() {
       if (!token) return;
       try {
         const res = await fetch(
-          `/api/overlay/state?token=${encodeURIComponent(token)}&game=${encodeURIComponent(gameParam)}`,
+          `${apiOrigin}/api/overlay/state?token=${encodeURIComponent(token)}&game=${encodeURIComponent(gameParam)}`,
           { cache: 'no-store' }
         );
         if (res.status === 401) {
@@ -79,8 +98,7 @@ export function OverlayPage() {
 
     const connectWs = () => {
       if (!active || !token) return;
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${proto}//${window.location.host}/ws/overlay?token=${encodeURIComponent(token)}&game=${encodeURIComponent(gameParam)}`;
+      const wsUrl = `${wsOrigin}/ws/overlay?token=${encodeURIComponent(token)}&game=${encodeURIComponent(gameParam)}`;
       try {
         socket = new WebSocket(wsUrl);
       } catch {
@@ -149,11 +167,11 @@ export function OverlayPage() {
       socket?.close();
       bc?.close();
     };
-  }, [gameParam, token]);
+  }, [apiOrigin, gameParam, token, wsOrigin]);
 
   if (linkState === 'unauthorized') {
     return (
-      <div className="p-4">
+      <div className="w-screen min-h-screen p-4 bg-transparent flex items-center justify-center overflow-hidden">
         <div className="inline-flex items-center px-3.5 py-2 rounded-[10px] bg-[#13151a]/95 border border-loss/40 font-mono text-[12px] text-loss">
           Overlay token invalid or revoked — copy a fresh URL from HAHASTREAM
         </div>
@@ -163,7 +181,7 @@ export function OverlayPage() {
 
   if (!snapshot) {
     return (
-      <div className="p-4">
+      <div className="w-screen min-h-screen p-4 bg-transparent flex items-center justify-center overflow-hidden">
         <div className="inline-flex items-center px-3.5 py-2 rounded-[10px] bg-[#13151a]/90 border border-white/10 font-mono text-[12px] text-ink-secondary">
           Waiting for {gameParam.toUpperCase()} state…
         </div>
@@ -175,7 +193,7 @@ export function OverlayPage() {
     linkState === 'stopped' ? 'Server stopped' : linkState === 'reconnecting' ? 'Reconnecting' : null;
 
   return (
-    <div className="p-4 bg-transparent min-h-screen">
+    <div className="w-screen min-h-screen p-4 bg-transparent flex items-center justify-center overflow-hidden">
       <OverlayRenderer snapshot={snapshot} isTestPing={testPing} connectionWarning={warning} />
     </div>
   );
