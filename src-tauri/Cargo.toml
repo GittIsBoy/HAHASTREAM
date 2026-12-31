@@ -1,6 +1,6 @@
 [package]
 name = "hahastream"
-version = "0.1.4"
+version = "0.1.5"
 description = "HAHASTREAM desktop companion and live OBS overlay controller"
 edition = "2021"
 
