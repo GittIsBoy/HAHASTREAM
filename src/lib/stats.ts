@@ -234,8 +234,9 @@ export function formatOverlayUrl(
   token: string,
   gameType?: GameType
 ): string {
+  const defaultPublicOrigin = 'https://hahastream.sigitwahaba.workers.dev';
   const publicOrigin = (
-    (import.meta.env.VITE_OVERLAY_PUBLIC_URL as string | undefined) || ''
+    (import.meta.env.VITE_OVERLAY_PUBLIC_URL as string | undefined) || defaultPublicOrigin
   )
     .trim()
     .replace(/\/+$/, '');
