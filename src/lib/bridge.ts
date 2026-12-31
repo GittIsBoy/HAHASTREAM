@@ -372,6 +372,20 @@ export async function publishOverlaySnapshots(
   }
 }
 
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!url || (!url.startsWith('https://') && !url.startsWith('http://'))) return;
+  if (isTauriRuntime()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('open_external_url', { url });
+      return;
+    } catch {
+      // fallback below
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 export function readStoredOverlaySnapshot(gameType?: GameType): PublicOverlaySnapshot | null {
   try {
     const target: GameType = gameType ?? 'mlbb';

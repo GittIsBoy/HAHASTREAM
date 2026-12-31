@@ -10,6 +10,7 @@ import { buildGameOverlaySnapshot, generateEventId } from './lib/stats';
 import {
   fetchLocalServerStatus,
   loadPersistedState,
+  openExternalUrl,
   persistState,
   publishOverlaySnapshots,
   rotateOverlayToken,
@@ -117,6 +118,22 @@ function DashboardShell() {
 
   const handleReplaceLicense = useCallback(() => {
     void clearLicense().then(setLicenseStatus);
+  }, []);
+
+  // In Tauri desktop runtime, open all target="_blank" http(s) links in the system browser
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+    const handleClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const anchor = target?.closest('a[target="_blank"]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const href = anchor.getAttribute('href') || '';
+      if (!href.startsWith('https://') && !href.startsWith('http://')) return;
+      event.preventDefault();
+      void openExternalUrl(href);
+    };
+    document.addEventListener('click', handleClick);
+    return () => document.removeEventListener('click', handleClick);
   }, []);
 
   // Poll local loopback server telemetry
