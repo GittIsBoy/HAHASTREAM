@@ -83,7 +83,15 @@ function DashboardShell() {
   useEffect(() => {
     persistState(state);
     void publishOverlaySnapshots(state, 'state_update');
-  }, [state.mlbb, state.valorant, state.matches, state.connectionStatus, state.lastLocalUpdateAt]);
+  }, [
+    state.mlbb,
+    state.valorant,
+    state.matches,
+    state.connectionStatus,
+    state.lastLocalUpdateAt,
+    state.server.token,
+    state.server.running,
+  ]);
 
   // Load offline Ed25519 license status on startup
   useEffect(() => {
