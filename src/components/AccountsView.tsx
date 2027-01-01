@@ -247,6 +247,10 @@ export function AccountsView({
               </div>
             </div>
 
+            <p className="text-[11px] text-ink-muted leading-relaxed">
+              Hubungkan menggunakan MLBB Profile Fetcher, provider tidak resmi. Kode verifikasi dan token sesi diproses layanan tersebut untuk mengambil profil/rank; lanjutkan hanya jika kamu nyaman.
+            </p>
+
             {/* Progressive OTP verification: hidden until user clicks Hubungkan, hidden again once connected */}
             {mlbbAwaitingOtp ? (
               <div className="p-3.5 rounded-[14px] bg-shell/70 border border-gold/35 flex flex-col gap-3 studio-enter">

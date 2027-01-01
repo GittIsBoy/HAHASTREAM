@@ -759,7 +759,7 @@ function DashboardShell() {
   }, []);
 
   return (
-    <div className="min-h-screen flex bg-canvas text-ink">
+    <div className="min-h-screen flex flex-col md:flex-row bg-canvas text-ink">
       <Sidebar
         activeRoute={activeRoute}
         onNavigate={setActiveRoute}
@@ -767,7 +767,7 @@ function DashboardShell() {
         licenseActive={licenseStatus.active}
       />
 
-      <main className="flex-1 min-w-0 px-6 py-7 lg:px-8 lg:py-8">
+      <main className="flex-1 min-w-0 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 md:py-7 lg:px-8 lg:py-8">
         <div className="max-w-[1440px] mx-auto">
           <UpdateNotice />
           {activeRoute === 'accounts' ? (

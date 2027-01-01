@@ -26,7 +26,7 @@ import type {
   PublicOverlaySnapshot,
 } from '../types/hahastream';
 import { computeGameStats, formatClockTime, formatOverlayUrl } from '../lib/stats';
-import { OverlayRenderer } from './OverlayRenderer';
+import { OverlayPreview } from './OverlayPreview';
 import { OverlayThemePicker } from './OverlayThemePicker';
 import { RankEmblem } from './RankEmblem';
 
@@ -164,13 +164,11 @@ export function MlbbWorkspace({
             </a>
           </div>
         </div>
-        <div
-          className={`min-h-[210px] p-6 flex items-center justify-center overflow-x-auto ${
-            tab === 'overlay' ? 'overlay-checker' : 'overlay-sim-frame'
-          }`}
-        >
-          <OverlayRenderer snapshot={snapshot} isTestPing={isTestPing} />
-        </div>
+        <OverlayPreview
+          snapshot={snapshot}
+          isTestPing={isTestPing}
+          className={tab === 'overlay' ? 'overlay-checker' : 'overlay-sim-frame'}
+        />
       </section>
 
       {tab === 'tracker' ? (

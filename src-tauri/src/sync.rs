@@ -5,13 +5,13 @@ use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-const DEFAULT_MLBB_API_BASE: &str = "https://arena.rone.dev/api";
+const DEFAULT_MLBB_API_BASE: &str = "https://mlbb.bypaxxy.rip/api";
 const DEFAULT_VALORANT_PROXY_URL: &str = "https://hahastream-valorant-proxy.sigitwahaba.workers.dev";
 
 fn build_http_client() -> Result<Client, String> {
     Client::builder()
         .timeout(Duration::from_secs(12))
-        .user_agent("HAHASTREAM/0.1 (local desktop companion)")
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
         .build()
         .map_err(|e| format!("HTTP client init failed: {e}"))
 }
@@ -29,13 +29,30 @@ fn is_rone_arena_base(base: &str) -> bool {
     lower.contains("://arena.rone.dev") || lower.contains("://arena.fastapicloud.dev")
 }
 
-fn rone_api_root(base: &str) -> String {
+fn is_mlbb_profile_fetcher_base(base: &str) -> bool {
+    let lower = base.to_ascii_lowercase();
+    lower == "https://mlbb.bypaxxy.rip" || lower.starts_with("https://mlbb.bypaxxy.rip/")
+}
+
+fn provider_api_root(base: &str) -> String {
     let clean = base.trim_end_matches('/');
     if clean.ends_with("/api") {
         clean.to_string()
     } else {
         format!("{clean}/api")
     }
+}
+
+fn profile_fetcher_rank_level(payload: &Value) -> Result<i64, String> {
+    let rank_level = payload
+        .get("data")
+        .and_then(|data| data.get("rankLevel"))
+        .and_then(Value::as_i64)
+        .ok_or_else(|| "Provider tidak mengembalikan rankLevel akun.".to_string())?;
+    if rank_level < 1 {
+        return Err("Provider mengembalikan rankLevel yang tidak valid.".to_string());
+    }
+    Ok(rank_level)
 }
 
 fn parse_valorant_tier(patched: &str) -> (&'static str, Option<u8>) {
@@ -400,10 +417,52 @@ pub async fn mlbb_request_code(
 
     let client = build_http_client()?;
 
+    if is_mlbb_profile_fetcher_base(provider_base) {
+        let role_id = match user_id.parse::<u64>() {
+            Ok(value) if value > 0 => value,
+            _ => return Ok(json!({ "ok": false, "error": "User ID harus berupa angka yang valid." })),
+        };
+        let zone_id = match server_id.parse::<u64>() {
+            Ok(value) if value > 0 => value,
+            _ => return Ok(json!({ "ok": false, "error": "Zone/Server ID harus berupa angka yang valid." })),
+        };
+        let api_root = provider_api_root(provider_base);
+        let resp = match client
+            .post(format!("{api_root}/send-code"))
+            .json(&json!({ "roleId": role_id, "zoneId": zone_id }))
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                return Ok(json!({
+                    "ok": false,
+                    "error": format!("Gagal hubungi MLBB Profile Fetcher: {error}")
+                }))
+            }
+        };
+        let status = resp.status();
+        let data: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+        if !status.is_success() || data.get("success").and_then(Value::as_bool) != Some(true) {
+            let message = data
+                .get("error")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("Provider mengembalikan HTTP {}", status.as_u16()));
+            return Ok(json!({ "ok": false, "error": message }));
+        }
+        return Ok(json!({
+            "ok": true,
+            "provider": "mlbb-profile-fetcher",
+            "expiresInSec": 300,
+            "message": "Kode verifikasi dikirim ke Mail in-game Mobile Legends."
+        }));
+    }
+
     if is_rone_arena_base(provider_base) {
         let role_id = user_id.parse::<i64>().unwrap_or(0);
         let zone_id = server_id.parse::<i64>().unwrap_or(0);
-        let api_root = rone_api_root(provider_base);
+        let api_root = provider_api_root(provider_base);
         let resp = match client
             .post(format!("{api_root}/user/auth/send-vc"))
             .json(&json!({ "role_id": role_id, "zone_id": zone_id }))
@@ -504,11 +563,60 @@ pub async fn mlbb_verify_code(
 
     let client = build_http_client()?;
 
+    if is_mlbb_profile_fetcher_base(provider_base) {
+        let role_id = match user_id.parse::<u64>() {
+            Ok(value) if value > 0 => value,
+            _ => return Ok(json!({ "ok": false, "error": "User ID harus berupa angka yang valid." })),
+        };
+        let zone_id = match server_id.parse::<u64>() {
+            Ok(value) if value > 0 => value,
+            _ => return Ok(json!({ "ok": false, "error": "Zone/Server ID harus berupa angka yang valid." })),
+        };
+        let api_root = provider_api_root(provider_base);
+        let resp = match client
+            .post(format!("{api_root}/login"))
+            .json(&json!({ "roleId": role_id, "zoneId": zone_id, "vc": code }))
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                return Ok(json!({
+                    "ok": false,
+                    "error": format!("Verifikasi MLBB Profile Fetcher gagal: {error}")
+                }))
+            }
+        };
+        let status = resp.status();
+        let data: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+        let session_token = data
+            .get("data")
+            .and_then(|value| value.get("token"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if !status.is_success()
+            || data.get("success").and_then(Value::as_bool) != Some(true)
+            || session_token.is_empty()
+        {
+            let message = data
+                .get("error")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("Provider mengembalikan HTTP {}", status.as_u16()));
+            return Ok(json!({ "ok": false, "error": message }));
+        }
+        return Ok(json!({
+            "ok": true,
+            "provider": "mlbb-profile-fetcher",
+            "sessionToken": session_token
+        }));
+    }
+
     if is_rone_arena_base(provider_base) {
         let role_id = user_id.parse::<i64>().unwrap_or(0);
         let zone_id = server_id.parse::<i64>().unwrap_or(0);
         let vc = code.parse::<i64>().unwrap_or(0);
-        let api_root = rone_api_root(provider_base);
+        let api_root = provider_api_root(provider_base);
         let resp = match client
             .post(format!("{api_root}/user/auth/login"))
             .json(&json!({ "role_id": role_id, "zone_id": zone_id, "vc": vc }))
@@ -612,6 +720,63 @@ pub async fn mlbb_fetch_sync(
 
     let client = build_http_client()?;
 
+    if is_mlbb_profile_fetcher_base(provider_base) {
+        if session_token.is_empty() {
+            return Ok(json!({
+                "ok": false,
+                "code": "NO_SESSION",
+                "error": "Belum terhubung. Kirim kode verifikasi lalu hubungkan akun MLBB."
+            }));
+        }
+        let api_root = provider_api_root(provider_base);
+        let resp = match client
+            .post(format!("{api_root}/profile"))
+            .json(&json!({ "token": session_token }))
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                return Ok(json!({
+                    "ok": false,
+                    "error": format!("Gagal mengambil profil MLBB: {error}")
+                }))
+            }
+        };
+        let status = resp.status();
+        let data: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+        if !status.is_success() || data.get("success").and_then(Value::as_bool) != Some(true) {
+            let message = if status.as_u16() == 401 {
+                "Sesi Fetcher tidak valid/kedaluwarsa. Klik Lepas lalu Hubungkan kembali.".to_string()
+            } else {
+                data.get("error")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("Provider mengembalikan HTTP {}", status.as_u16()))
+            };
+            return Ok(json!({
+                "ok": false,
+                "code": if status.as_u16() == 401 { "SESSION_EXPIRED" } else { "PROVIDER_ERROR" },
+                "error": message
+            }));
+        }
+        let raw_rank_level = match profile_fetcher_rank_level(&data) {
+            Ok(value) => value,
+            Err(error) => return Ok(json!({ "ok": false, "error": error })),
+        };
+        let (tier, division, stars) = map_mlbb_rank_level(raw_rank_level);
+        return Ok(json!({
+            "ok": true,
+            "source": "mlbb-profile-fetcher",
+            "fetchedAt": Utc::now().to_rfc3339(),
+            "playerName": data.get("data").and_then(|profile| profile.get("name")).and_then(Value::as_str),
+            "rawRankLevel": raw_rank_level,
+            "tier": tier,
+            "division": division,
+            "stars": stars,
+        }));
+    }
+
     if is_rone_arena_base(provider_base) {
         if session_token.is_empty() {
             return Ok(json!({
@@ -620,7 +785,7 @@ pub async fn mlbb_fetch_sync(
                 "error": "Belum terhubung. Klik Kirim kode -> masukkan kode dari Mail in-game -> Hubungkan."
             }));
         }
-        let api_root = rone_api_root(provider_base);
+        let api_root = provider_api_root(provider_base);
         let auth = format!("Bearer {session_token}");
 
         let info_res = match client
@@ -869,4 +1034,28 @@ pub async fn mlbb_fetch_sync(
     out.insert("ok".to_string(), json!(true));
     out.insert("fetchedAt".to_string(), json!(Utc::now().to_rfc3339()));
     Ok(Value::Object(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profile_fetcher_rank_level_maps_to_mlbb_stars() {
+        let profile = json!({
+            "success": true,
+            "data": { "rankLevel": 150, "level": 127 }
+        });
+
+        let rank_level = profile_fetcher_rank_level(&profile).expect("rankLevel should be present");
+        assert_eq!(rank_level, 150);
+        assert_eq!(map_mlbb_rank_level(rank_level), ("mythic", None, 14));
+    }
+
+    #[test]
+    fn profile_fetcher_requires_rank_level() {
+        let profile = json!({ "success": true, "data": { "level": 127 } });
+
+        assert!(profile_fetcher_rank_level(&profile).is_err());
+    }
 }

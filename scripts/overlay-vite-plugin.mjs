@@ -18,7 +18,7 @@ export function createLocalOverlayMiddleware() {
   const mlbbCache = new Map(); // key -> { ts, payload }
   const VALORANT_CACHE_TTL_MS = 25_000;
   const MLBB_CACHE_TTL_MS = 25_000;
-  const DEFAULT_MLBB_API_BASE = 'https://arena.rone.dev/api';
+  const DEFAULT_MLBB_API_BASE = 'https://mlbb.bypaxxy.rip/api';
   const DEFAULT_VALORANT_PROXY_URL = 'https://hahastream-valorant-proxy.sigitwahaba.workers.dev';
   let activeToken = crypto.randomBytes(12).toString('base64url');
   let serverRunning = true;
@@ -139,6 +139,19 @@ export function createLocalOverlayMiddleware() {
     } catch {
       return false;
     }
+  }
+
+  function isMlbbProfileFetcherBase(baseUrl) {
+    try {
+      const parsed = new URL(baseUrl);
+      return parsed.protocol === 'https:' && parsed.hostname.toLowerCase() === 'mlbb.bypaxxy.rip';
+    } catch {
+      return false;
+    }
+  }
+
+  function providerApiRoot(baseUrl) {
+    return baseUrl.endsWith('/api') ? baseUrl : `${baseUrl}/api`;
   }
 
   async function readUpstreamJson(response) {
@@ -440,6 +453,37 @@ export function createLocalOverlayMiddleware() {
               });
             }
 
+            if (isMlbbProfileFetcherBase(providerBaseUrl)) {
+              const roleId = Number(userId);
+              const zoneId = Number(serverId);
+              if (!Number.isSafeInteger(roleId) || roleId <= 0 || !Number.isSafeInteger(zoneId) || zoneId <= 0) {
+                return sendJson(res, 400, { ok: false, error: 'User ID dan Zone/Server ID harus berupa angka yang valid.' });
+              }
+              const upstream = await fetch(`${providerApiRoot(providerBaseUrl)}/send-code`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Accept: 'application/json',
+                  'User-Agent': 'HAHASTREAM/0.1 (local desktop companion)',
+                },
+                body: JSON.stringify({ roleId, zoneId }),
+                signal: AbortSignal.timeout(12000),
+              });
+              const data = await readUpstreamJson(upstream);
+              if (!upstream.ok || data?.success !== true) {
+                return sendJson(res, upstream.ok ? 502 : upstream.status, {
+                  ok: false,
+                  error: data?.error || `MLBB Profile Fetcher mengembalikan HTTP ${upstream.status}`,
+                });
+              }
+              return sendJson(res, 200, {
+                ok: true,
+                provider: 'mlbb-profile-fetcher',
+                expiresInSec: 300,
+                message: 'Kode verifikasi dikirim ke Mail in-game Mobile Legends.',
+              });
+            }
+
             if (isRoneArenaBase(providerBaseUrl)) {
               const apiRoot = providerBaseUrl.endsWith('/api') ? providerBaseUrl : `${providerBaseUrl}/api`;
               const upstream = await fetch(`${apiRoot}/user/auth/send-vc`, {
@@ -447,7 +491,7 @@ export function createLocalOverlayMiddleware() {
                 headers: {
                   'Content-Type': 'application/json',
                   Accept: 'application/json',
-                  'User-Agent': 'HAHASTREAM/0.1 (local desktop companion)',
+                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                 },
                 body: JSON.stringify({ role_id: Number(userId), zone_id: Number(serverId) }),
                 signal: AbortSignal.timeout(12000),
@@ -493,6 +537,37 @@ export function createLocalOverlayMiddleware() {
             }
             if (!code) {
               return sendJson(res, 400, { ok: false, error: 'Kode verifikasi wajib diisi.' });
+            }
+
+            if (isMlbbProfileFetcherBase(providerBaseUrl)) {
+              const roleId = Number(userId);
+              const zoneId = Number(serverId);
+              if (!Number.isSafeInteger(roleId) || roleId <= 0 || !Number.isSafeInteger(zoneId) || zoneId <= 0) {
+                return sendJson(res, 400, { ok: false, error: 'User ID dan Zone/Server ID harus berupa angka yang valid.' });
+              }
+              const upstream = await fetch(`${providerApiRoot(providerBaseUrl)}/login`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Accept: 'application/json',
+                  'User-Agent': 'HAHASTREAM/0.1 (local desktop companion)',
+                },
+                body: JSON.stringify({ roleId, zoneId, vc: code }),
+                signal: AbortSignal.timeout(12000),
+              });
+              const data = await readUpstreamJson(upstream);
+              const sessionToken = data?.data?.token || '';
+              if (!upstream.ok || data?.success !== true || !sessionToken) {
+                return sendJson(res, upstream.ok ? 502 : upstream.status, {
+                  ok: false,
+                  error: data?.error || `MLBB Profile Fetcher mengembalikan HTTP ${upstream.status}`,
+                });
+              }
+              return sendJson(res, 200, {
+                ok: true,
+                provider: 'mlbb-profile-fetcher',
+                sessionToken,
+              });
             }
 
             if (isRoneArenaBase(providerBaseUrl)) {
@@ -545,6 +620,54 @@ export function createLocalOverlayMiddleware() {
             const sessionToken = String(body?.sessionToken || '').trim();
             if (!isAllowedProviderUrl(providerBaseUrl)) {
               return sendJson(res, 400, { ok: false, error: 'Provider URL harus memakai https:// (atau http://127.0.0.1).' });
+            }
+
+            if (isMlbbProfileFetcherBase(providerBaseUrl)) {
+              if (!sessionToken) {
+                return sendJson(res, 401, {
+                  ok: false,
+                  code: 'NO_SESSION',
+                  error: 'Belum terhubung. Kirim kode verifikasi lalu hubungkan akun MLBB.',
+                });
+              }
+              const upstream = await fetch(`${providerApiRoot(providerBaseUrl)}/profile`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Accept: 'application/json',
+                  'User-Agent': 'HAHASTREAM/0.1 (local desktop companion)',
+                },
+                body: JSON.stringify({ token: sessionToken }),
+                signal: AbortSignal.timeout(12000),
+              });
+              const data = await readUpstreamJson(upstream);
+              if (!upstream.ok || data?.success !== true) {
+                return sendJson(res, upstream.ok ? 502 : upstream.status, {
+                  ok: false,
+                  code: upstream.status === 401 ? 'SESSION_EXPIRED' : 'PROVIDER_ERROR',
+                  error: upstream.status === 401
+                    ? 'Sesi Fetcher tidak valid/kedaluwarsa. Klik Lepas lalu Hubungkan kembali.'
+                    : data?.error || `MLBB Profile Fetcher mengembalikan HTTP ${upstream.status}`,
+                });
+              }
+              const rawRankLevel = Number(data?.data?.rankLevel);
+              if (!Number.isSafeInteger(rawRankLevel) || rawRankLevel < 1) {
+                return sendJson(res, 502, {
+                  ok: false,
+                  error: 'Provider tidak mengembalikan rankLevel akun yang valid.',
+                });
+              }
+              const mapped = mapMlbbRankLevel(rawRankLevel);
+              return sendJson(res, 200, {
+                ok: true,
+                source: 'mlbb-profile-fetcher',
+                fetchedAt: new Date().toISOString(),
+                playerName: data.data.name || undefined,
+                rawRankLevel,
+                tier: mapped.tier,
+                division: mapped.division,
+                stars: mapped.stars,
+              });
             }
 
             if (isRoneArenaBase(providerBaseUrl)) {

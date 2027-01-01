@@ -7,6 +7,7 @@
   body,
   #root {
     min-height: 100%;
+    width: 100%;
   }
 
   body {
@@ -16,6 +17,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     margin: 0;
+    overflow-x: hidden;
   }
 
   body.overlay-route {
@@ -76,8 +78,24 @@
     @apply h-10 w-full rounded-control bg-raised px-3.5 text-[13px] text-ink placeholder:text-ink-muted border border-hairline transition-colors duration-150 ease-studio hover:border-hairline-strong focus:border-signal focus:outline-none;
   }
 
+  .mobile-top-bar {
+    @apply sticky top-0 z-30 flex items-center gap-3 border-b border-hairline bg-shell/95 px-4 pb-3 backdrop-blur-xl;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+
+  .mobile-bottom-nav {
+    @apply fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 gap-1 border-t border-hairline bg-shell/95 px-1 pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
   .studio-keycap {
     @apply inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-[5px] bg-black/30 border border-white/10 font-mono text-[10px] font-medium text-ink-secondary leading-none;
+  }
+
+  @media (max-width: 767px) {
+    .studio-input {
+      font-size: 16px;
+    }
   }
 
   .studio-card {
