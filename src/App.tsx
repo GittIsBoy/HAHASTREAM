@@ -138,7 +138,9 @@ function DashboardShell() {
       const href = anchor.getAttribute('href') || '';
       if (!href.startsWith('https://') && !href.startsWith('http://')) return;
       event.preventDefault();
-      void openExternalUrl(href);
+      void openExternalUrl(href).catch((error: unknown) => {
+        console.error('Gagal membuka tautan eksternal.', error);
+      });
     };
     document.addEventListener('click', handleClick);
     return () => document.removeEventListener('click', handleClick);

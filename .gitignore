@@ -8,3 +8,6 @@ src-tauri/target
 .license-admin/
 *.private.key
 *.jwk.json
+*.jks
+*.keystore
+src-tauri/gen/android/

@@ -387,44 +387,7 @@ pub struct UpdateInfo {
     pub date: Option<String>,
 }
 
-#[tauri::command]
-fn open_external_url(url: String) -> Result<(), String> {
-    let trimmed = url.trim();
-    if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
-        return Err("Hanya URL http/https yang diizinkan.".to_string());
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", trimmed])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map_err(|e| format!("Gagal membuka browser: {e}"))?;
-        return Ok(());
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(trimmed)
-            .spawn()
-            .map_err(|e| format!("Gagal membuka browser: {e}"))?;
-        return Ok(());
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(trimmed)
-            .spawn()
-            .map_err(|e| format!("Gagal membuka browser: {e}"))?;
-        return Ok(());
-    }
-}
-
+#[cfg(not(mobile))]
 #[tauri::command]
 async fn check_for_update(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
     use tauri_plugin_updater::UpdaterExt;
@@ -453,6 +416,13 @@ async fn check_for_update(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
     }
 }
 
+#[cfg(mobile)]
+#[tauri::command]
+async fn check_for_update() -> Result<UpdateInfo, String> {
+    Err("Pembaruan mobile diunduh melalui GitHub Releases.".to_string())
+}
+
+#[cfg(not(mobile))]
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_updater::UpdaterExt;
@@ -477,14 +447,25 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+#[cfg(mobile)]
+#[tauri::command]
+async fn install_update() -> Result<(), String> {
+    Err("Pembaruan mobile harus dipasang melalui Android.".to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let shared_state = Arc::new(OverlayCoreState::new());
     let server_state = Arc::clone(&shared_state);
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_opener::init());
+
+    #[cfg(not(mobile))]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .manage(shared_state)
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -500,7 +481,6 @@ pub fn run() {
             set_overlay_server_running,
             rotate_overlay_token,
             publish_overlay_snapshot,
-            open_external_url,
             check_for_update,
             install_update,
             license::get_license_status,

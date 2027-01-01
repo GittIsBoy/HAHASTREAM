@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Download, RefreshCw, X } from 'lucide-react';
 import {
+  checkForAndroidUpdate,
   checkForDesktopUpdate,
   installDesktopUpdate,
+  isAndroidTauri,
   isTauriDesktop,
   type AppUpdateInfo,
 } from '../lib/updater';
+import { openExternalUrl } from '../lib/bridge';
 
 /**
- * Centered auto-update modal shown only inside the Tauri desktop app
- * when a newer signed release is found via latest.json.
+ * Shows desktop updates from Tauri or Android APK updates from GitHub Releases.
  */
 export function UpdateNotice() {
   const [info, setInfo] = useState<AppUpdateInfo | null>(null);
@@ -18,12 +20,18 @@ export function UpdateNotice() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isTauriDesktop()) return;
+    const isAndroid = isAndroidTauri();
+    if (!isAndroid && !isTauriDesktop()) return;
     let active = true;
     const timer = window.setTimeout(() => {
-      void checkForDesktopUpdate().then((res) => {
-        if (active && res?.available) setInfo(res);
-      });
+      const checkUpdate = isAndroid ? checkForAndroidUpdate : checkForDesktopUpdate;
+      void checkUpdate()
+        .then((res) => {
+          if (active && res?.available) setInfo(res);
+        })
+        .catch((cause: unknown) => {
+          if (active) console.error('Gagal memeriksa update HAHASTREAM.', cause);
+        });
     }, 2000);
     return () => {
       active = false;
@@ -36,6 +44,23 @@ export function UpdateNotice() {
   const handleInstall = async () => {
     setInstalling(true);
     setError(null);
+
+    if (isAndroidTauri()) {
+      if (!info.downloadUrl) {
+        setInstalling(false);
+        setError('Link APK Android tidak tersedia di GitHub Release.');
+        return;
+      }
+      try {
+        await openExternalUrl(info.downloadUrl);
+        setDismissed(true);
+      } catch (cause) {
+        setInstalling(false);
+        setError(cause instanceof Error ? cause.message : 'Gagal membuka unduhan APK.');
+      }
+      return;
+    }
+
     const res = await installDesktopUpdate();
     if (!res.ok) {
       setInstalling(false);
@@ -85,6 +110,11 @@ export function UpdateNotice() {
         <div className="rounded-[14px] bg-canvas border border-hairline p-4 text-[13px] text-ink-secondary leading-relaxed">
           {error ? (
             <span className="text-loss">{error}</span>
+          ) : isAndroidTauri() ? (
+            <span className="whitespace-pre-line">
+              APK akan dibuka melalui browser. Setelah diunduh, buka file tersebut dan setujui pemasangan di Android.
+              {info.notes ? `\n\n${info.notes}` : ''}
+            </span>
           ) : info.notes ? (
             <span className="whitespace-pre-line">{info.notes}</span>
           ) : (
@@ -110,7 +140,9 @@ export function UpdateNotice() {
             className="h-10 px-5 rounded-full bg-paper text-ink-dark text-[13px] font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-60"
           >
             {installing ? <RefreshCw size={14} strokeWidth={2} className="animate-spin" /> : <Download size={14} strokeWidth={2} />}
-            <span>{installing ? 'Memasang update…' : 'Update sekarang'}</span>
+            <span>
+              {installing ? (isAndroidTauri() ? 'Membuka unduhan…' : 'Memasang update…') : isAndroidTauri() ? 'Download APK' : 'Update sekarang'}
+            </span>
           </button>
         </div>
       </div>

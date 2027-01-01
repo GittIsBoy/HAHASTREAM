@@ -1,6 +1,6 @@
 # HAHASTREAM
 
-Windows desktop companion and real-time OBS overlay controller for gaming streamers.
+Windows desktop app for gaming streamers, with an Android APK release pipeline in progress and a real-time OBS overlay controller.
 
 **Working tagline:** `GAME. SYNC. STREAM.`  
 **Scope:** Follows `HAHASTREAM_Product_Plan_v3.md` (Phase 0–2 local MVP + Tauri 2 Rust core scaffold).
@@ -35,6 +35,21 @@ Rust and Windows C++ Build Tools are required for native Tauri builds:
 npm.cmd run tauri dev
 npm.cmd run tauri build
 ```
+
+## Android APK releases
+
+Android APKs are distributed through GitHub Releases, not the Play Store. Pushing a `v*` tag builds the Windows release and, once Android signing secrets are configured, an ARM64 APK.
+
+Android does not use Tauri's desktop auto-installer. The app checks GitHub Releases for a newer APK and opens its download; Android then asks the user to confirm installation. Keep the same signing keystore for every version so existing installs can be updated.
+
+Create and back up a private keystore locally, then add these repository Actions secrets before pushing a release tag:
+
+- `ANDROID_KEYSTORE_BASE64` — base64-encoded keystore file.
+- `ANDROID_KEY_ALIAS` — alias in the keystore.
+- `ANDROID_KEY_PASSWORD` — key password.
+- `ANDROID_STORE_PASSWORD` — keystore password.
+
+Never commit the keystore or `keystore.properties`. If the signing key is lost, Android will not accept future APKs as updates to existing installs.
 
 ## Security notes
 
